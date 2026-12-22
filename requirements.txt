@@ -1,0 +1,16 @@
+fastapi==0.168.3
+uvicorn==0.54.0
+python-multipart==0.0.32
+pypdf==6.17.0
+numpy
+pandas==3.0.5
+openpyxl==3.1.5
+scikit-learn==1.9.1
+openai==3.74.1
+azure-ai-documentintelligence==1.0.2
+azure-identity==1.27.1
+python-dotenv
+reportlab==5.0.1
+pillow
+pytest
+httpx

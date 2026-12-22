@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoice Reader</title>
+<style>
+:root{--ink:#1f2328;--muted:#59636e;--line:#d8dee4;--bg:#f6f8fa;--accent:#0b5cad;
+ --good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--good-text:#006c10;--crit-text:#b42318}
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}h1{margin:0;font-size:26px}h2{font-size:18px;margin:32px 0 10px}
+.lead{color:var(--muted);margin:4px 0 20px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:end;
+ background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px}
+label{display:block;font-weight:600;margin-bottom:4px}.hint{font-weight:400;color:var(--muted);font-size:13px}
+input[type=text]{width:100%;font:inherit;padding:7px 9px;border:1px solid #afb8c1;border-radius:6px;text-transform:uppercase}
+input[type=file]{font:inherit;width:100%}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;border-radius:6px;padding:8px 16px;cursor:pointer;border:1px solid var(--accent)}
+.primary{background:var(--accent);color:#fff}.secondary{background:#fff;color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7fb0e6;outline-offset:2px}
+#msg{margin-top:16px}.err{color:var(--crit-text)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:24px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile .label{color:var(--muted);font-size:13px}.tile .value{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile.risk{border-color:var(--crit);box-shadow:inset 4px 0 0 var(--crit)}
+.tile.ok{box-shadow:inset 4px 0 0 var(--good)}
+.bar{display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--bg);font-weight:600;position:sticky;top:0}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600;font-size:13px}
+.icon{width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;color:#fff;flex:none}
+.i-ok{background:var(--good)}.i-warn{background:var(--warn);color:#0b0b0b}.i-crit{background:var(--crit)}
+.mono{font-family:ui-monospace,monospace;font-size:13px;white-space:nowrap}.muted{color:var(--muted)}
+ul.issues{list-style:none;padding:0;margin:0}ul.issues li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+footer{color:var(--muted);font-size:13px;margin-top:40px}
+</style>
+<main>
+<h1>GST Invoice Reader</h1>
+<p class="lead">Read purchase invoices, catch GST mistakes before they cost input tax credit, and match them with GSTR-2B.</p>
+
+<form id="f">
+  <div><label for="inv">Purchase invoices <span class="hint">PDF, JPG or PNG; many at once</span></label>
+    <input id="inv" name="invoices" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"></div>
+  <div><label for="g2b">GSTR-2B file <span class="hint">optional; JSON from the GST portal</span></label>
+    <input id="g2b" name="gstr2b" type="file" accept=".json"></div>
+  <div><label for="gstin">Your GSTIN <span class="hint">optional</span></label>
+    <input id="gstin" name="company_gstin" type="text" maxlength="15" autocomplete="off" placeholder="29ABCDE1234F1Z5"></div>
+  <div class="actions"><button class="primary" type="submit">Check invoices</button>
+    <button class="secondary" type="button" id="sample">Try with sample data</button></div>
+</form>
+<div id="msg" aria-live="polite"></div>
+<div id="out"></div>
+<footer>Checks are an aid, not tax advice. Review flagged invoices before filing.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rupees=v=>v==null?'':'\u20b9'+Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const compact=v=>'\u20b9'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:0});
+const KIND={OK:'ok',Matched:'ok',Check:'warn','GSTIN differs':'warn','Only in GSTR-2B':'warn','Not checked':'warn',
+ warning:'warn',error:'crit',Error:'crit','Missing in GSTR-2B':'crit','Value mismatch':'crit','ITC not available':'crit',Duplicate:'crit'};
+const SYM={ok:'\u2713',warn:'!',crit:'\u2715'};
+function badge(text){const k=KIND[text]||'warn';return `<span class="badge"><span class="icon i-${k}" aria-hidden="true">${SYM[k]}</span>${esc(text)}</span>`}
+function tile(label,value,cls=''){return `<div class="tile ${cls}"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`}
+
+function render(r){
+  const s=r.summary, files=Object.fromEntries(r.invoices.map(i=>[i.id,i.file]));
+  let h='<div class="tiles">'+tile('Invoices read',s.invoices)+tile('With errors',s.with_errors,s.with_errors?'risk':'ok')+
+    tile('To check',s.to_check)+tile('ITC in your invoices',compact(s.itc_in_books));
+  if('itc_at_risk' in s)h+=tile('ITC matched with GSTR-2B',compact(s.itc_matched),'ok')+tile('ITC at risk',compact(s.itc_at_risk),s.itc_at_risk?'risk':'ok');
+  h+='</div><div class="bar"><button class="secondary" id="xl">Download Excel report</button>'+
+     (r.company_gstin?`<span class="muted">Sample company GSTIN: <span class="mono">${esc(r.company_gstin)}</span></span>`:'')+'</div>';
+
+  const issues=[...r.issues].sort((a,b)=>(a.severity==='error'?0:1)-(b.severity==='error'?0:1));
+  h+=`<h2>Problems to fix (${issues.length})</h2>`;
+  h+=issues.length?'<ul class="issues">'+issues.map(i=>`<li>${badge(i.severity==='error'?'Error':'Check')}<div><strong>${esc(files[i.invoice_id])}</strong><br>${esc(i.message)}</div></li>`).join('')+'</ul>':'<p>No problems found.</p>';
+
+  if(r.reconciliation.length){
+    const statuses=[...new Set(r.reconciliation.map(x=>x.status))];
+    h+=`<h2>GSTR-2B match</h2><label for="rf" class="muted" style="font-weight:400">Show
+      <select id="rf"><option value="">all rows</option><option value="!Matched">everything except matched</option>${statuses.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+      <div class="wrap" style="margin-top:8px"><table id="rt"><thead><tr><th>Status</th><th>File</th><th>Supplier GSTIN</th><th>Invoice no</th>
+      <th class="num">Your tax</th><th class="num">GSTR-2B tax</th><th class="num">ITC at risk</th><th>Note</th></tr></thead><tbody>`+
+      r.reconciliation.map(x=>`<tr data-s="${esc(x.status)}"><td>${badge(x.status)}</td><td>${esc(x.file||'')}</td><td class="mono">${esc(x.supplier_gstin)}</td>
+      <td class="mono">${esc(x.invoice_no)}</td><td class="num">${rupees(x.books_tax)}</td><td class="num">${rupees(x.portal_tax)}</td>
+      <td class="num">${x.itc_at_risk?rupees(x.itc_at_risk):''}</td><td>${esc(x.note)}</td></tr>`).join('')+'</tbody></table></div>';
+  }
+  h+=`<h2>Invoices read</h2><div class="wrap"><table><thead><tr><th>Status</th><th>File</th><th>Supplier</th><th>Supplier GSTIN</th>
+    <th>Invoice no</th><th>Date</th><th class="num">Taxable value</th><th class="num">Tax</th><th class="num">Total</th><th>Read by</th></tr></thead><tbody>`+
+    r.invoices.map(i=>`<tr><td>${badge(i.status)}</td><td>${esc(i.file)}</td><td>${esc(i.supplier_name)}</td><td class="mono">${esc(i.supplier_gstin)}</td>
+    <td class="mono">${esc(i.invoice_no)}</td><td>${esc(i.invoice_date)}</td><td class="num">${rupees(i.taxable_value)}</td>
+    <td class="num">${rupees(i.total_tax)}</td><td class="num">${rupees(i.total)}</td><td class="muted">${esc(i.method)}</td></tr>`).join('')+'</tbody></table></div>';
+  $('#out').innerHTML=h;
+  $('#xl').onclick=()=>{const b=Uint8Array.from(atob(r.excel_base64),c=>c.charCodeAt(0));const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([b],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download='gst-invoice-report.xlsx';a.click();URL.revokeObjectURL(a.href)};
+  const rf=$('#rf');if(rf)rf.onchange=()=>document.querySelectorAll('#rt tbody tr').forEach(tr=>{const v=rf.value,st=tr.dataset.s;
+    tr.hidden=v&&(v==='!Matched'?st==='Matched':st!==v)});
+}
+async function run(url,body){
+  $('#msg').innerHTML='<p class="muted">Reading invoices\u2026</p>';$('#out').innerHTML='';
+  try{const res=await fetch(url,{method:'POST',body});const d=await res.json();
+    if(!res.ok)throw Error(typeof d.detail==='string'?d.detail:'Please check the files and try again');
+    $('#msg').innerHTML='';render(d)}
+  catch(e){$('#msg').innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+$('#f').onsubmit=e=>{e.preventDefault();if(!$('#inv').files.length){$('#msg').innerHTML='<p class="err">Choose at least one invoice file.</p>';$('#inv').focus();return}
+  run('/analyze',new FormData($('#f')))};
+$('#sample').onclick=()=>run('/analyze/sample');
+</script>
+</html>

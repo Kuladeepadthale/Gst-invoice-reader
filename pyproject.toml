@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gst-invoice-reader"
+version = "0.1.0"
+description = "Read GST purchase invoices, catch mistakes that cost input tax credit, and match them with GSTR-2B."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Kuladeep Adthale"}]
+requires-python = ">=3.10"
+dependencies = ["fastapi", "uvicorn", "python-multipart", "pypdf", "numpy", "pandas", "openpyxl",
+                "scikit-learn", "openai", "python-dotenv"]
+
+[project.urls]
+Repository = "https://github.com/Kuladeepadthale/gst-invoice-reader"
+
+[project.optional-dependencies]
+azure = ["azure-ai-documentintelligence", "azure-identity"]
+dev = ["pytest", "httpx", "reportlab", "pillow"]
+
+[project.scripts]
+gstreader = "gstreader.__main__:main"
+
+[tool.setuptools]
+packages = ["gstreader"]
+
+[tool.setuptools.package-data]
+gstreader = ["web/*.html"]
