@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose a new password · GST Invoice Reader</title>
+<link rel="icon" href="/static/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="/"><img src="/static/icon-192.png" width="30" height="30" alt="">GST Invoice Reader</a>
+<nav class="nav" aria-label="Main"><a href="/pricing">Pricing</a><a href="/login">Log in</a><a class="cta" href="/signup">Sign up free</a></nav></div></header>
+<main><div class="wrap">
+<form class="auth" id="f" novalidate>
+<h1>Choose a new password</h1><p class="lead">This also logs you out on other devices.</p>
+<label for="password">New password <span class="hint">at least 10 characters</span></label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+<button class="go full" type="submit">Save password</button><p class="msg" role="status" aria-live="polite"></p></form></div></main>
+<footer><div class="wrap"><span>GST Invoice Reader</span><nav aria-label="Policies"><a href="/pricing">Pricing</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds and cancellation</a><a href="/contact">Contact</a></nav></div></footer>
+<script src="/static/site.js"></script>
+<script>bindForm(document.getElementById('f'), async v => {
+  await api('/api/reset', { token: new URLSearchParams(location.search).get('token') || '', password: v.password }); location.href = '/'; });</script>
+</body>
+</html>

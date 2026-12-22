@@ -18,6 +18,7 @@ if not exist ".venv\installed.txt" (
   echo done> ".venv\installed.txt"
 )
 
+".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt
 echo Opening GST Invoice Reader in your browser. Close this window to stop it.
 ".venv\Scripts\python.exe" -m gstreader serve
 pause

@@ -8,4 +8,5 @@ if [ ! -f .venv/installed.txt ]; then
   .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r requirements.txt || { echo "Setup failed."; exit 1; }
   echo done > .venv/installed.txt
 fi
+.venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
 .venv/bin/python -m gstreader serve

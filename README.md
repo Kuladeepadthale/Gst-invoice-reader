@@ -58,6 +58,34 @@ The sample data is **fictional**: 32 invoices from 6 made-up suppliers in two la
 scanned file, problems planted on purpose, and a matching GSTR-2B file. Rebuild it with
 `python scripts/make_samples.py`.
 
+## Accounts and monthly payments
+
+The server version has sign-up, log-in, password reset, a free plan (25 invoices a month) and a paid
+monthly plan through **Razorpay Subscriptions**. The free demo (sample data) works without an account.
+
+| Piece | How it works |
+| --- | --- |
+| Passwords | Hashed with Argon2; never stored or logged in plain text |
+| Sessions | Random token in an HttpOnly, SameSite=Lax cookie (Secure on HTTPS); only its SHA-256 is stored |
+| Abuse limits | Log-in, sign-up and reset attempts are rate limited; posts from other websites are blocked |
+| Payment check | `HMAC-SHA256(payment_id + "|" + stored subscription_id, key_secret)` before access is given |
+| Webhooks | Raw-body signature check with the webhook secret, duplicate events ignored (`x-razorpay-event-id`), late older events ignored |
+| Access | Active, authenticated or retrying (pending) plans have access; cancelled plans keep access to the end of the paid month; halted plans fall back to free |
+
+**Set up Razorpay (Test mode first)**
+
+1. Create a Razorpay account and switch the Dashboard to **Test mode**.
+2. **Account & Settings, API keys:** generate a key; put it in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. **Subscriptions, Plans:** create a monthly plan; put its `plan_...` id in `RAZORPAY_PLAN_ID` and its price in `PLAN_PRICE_LABEL`.
+4. **Webhooks:** add `https://YOUR-SITE/webhooks/razorpay` with a secret (`RAZORPAY_WEBHOOK_SECRET`) and the
+   `subscription.*` events (authenticated, activated, charged, pending, halted, cancelled, completed).
+   Webhooks need a public HTTPS address, so they work once the app is deployed (or through a tunnel while testing).
+5. Restart the app, sign up, and click **Upgrade** on the Account page. Pay with a Razorpay test card.
+
+Before going live, Razorpay asks for KYC and for pages on your website: About or Contact, Pricing, Terms,
+Privacy and Cancellation/Refunds. Templates are included at `/terms`, `/privacy`, `/refund`, `/contact` and
+`/pricing`; replace everything in capitals and have them reviewed.
+
 ## Connect Azure
 
 Copy `.env.example` to `.env`.

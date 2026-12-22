@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account · GST Invoice Reader</title>
+<link rel="icon" href="/static/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="/"><img src="/static/icon-192.png" width="30" height="30" alt="">GST Invoice Reader</a>
+<nav class="nav" aria-label="Main"><a href="/pricing">Pricing</a><a href="/login">Log in</a><a class="cta" href="/signup">Sign up free</a></nav></div></header>
+<main><div class="wrap">
+<h1 style="font-size:clamp(30px,4.5vw,42px)">Your account</h1>
+<div class="grid2" style="margin-top:18px">
+<div class="card"><h2 style="font-size:22px">Plan</h2><div id="plan">Loading&hellip;</div><p class="msg" id="pmsg" role="status" aria-live="polite"></p></div>
+<div class="card"><h2 style="font-size:22px">Profile</h2><p id="who"></p><button class="alt" id="logout" type="button">Log out</button></div>
+</div></div></main>
+<footer><div class="wrap"><span>GST Invoice Reader</span><nav aria-label="Policies"><a href="/pricing">Pricing</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds and cancellation</a><a href="/contact">Contact</a></nav></div></footer>
+<script src="/static/site.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
+<script>
+{
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const monthName = m => new Date(m + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+const day = t => t ? new Date(t * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+async function load() {
+  const me = await (await fetch('/api/me')).json();
+  if (!me.logged_in) { location.href = '/login?next=/account'; return; }
+  $('#who').innerHTML = `<b>${esc(me.name)}</b><br><span class="hint">${esc(me.email)}</span>`;
+  const sub = me.subscription, u = me.usage;
+  let h = '';
+  if (me.plan === 'Paid') {
+    const st = sub.status;
+    h += '<span class="pill paid">Paid plan</span>';
+    if (sub.cancel_at_cycle_end) h += `<p>Cancelled. You keep access until <b>${day(sub.current_end) || 'the end of this month'}</b>.</p>`;
+    else if (st === 'pending') h += '<p><span class="pill warn">Payment retrying</span></p><p>The last monthly payment failed and Razorpay is trying again. Check the email from Razorpay to update your card.</p>';
+    else h += `<p>Active. Renews every month${sub.current_end ? ', next on <b>' + day(sub.current_end) + '</b>' : ''}.</p>`;
+    h += `<p class="hint">${u.invoices} invoices checked in ${monthName(u.month)}.</p>`;
+    if (!sub.cancel_at_cycle_end) h += '<button class="alt" id="cancel" type="button">Cancel subscription</button>';
+  } else {
+    const pct = Math.min(100, u.invoices / u.free_limit * 100);
+    h += `<span class="pill">Free plan</span><p>${u.invoices} of ${u.free_limit} free invoices used in ${monthName(u.month)}.</p><div class="meter"><div style="width:${pct}%"></div></div>`;
+    if (sub && sub.status === 'halted') h += '<p><span class="pill warn">Payments stopped</span> Your last payments failed, so the paid plan was paused. Subscribe again to continue.</p>';
+    h += me.payments_ready ? `<p style="margin-top:16px"><button class="go" id="sub" type="button">Upgrade: ${esc(me.price_label)}</button></p><p class="hint">Unlimited invoices. Renews monthly. Cancel any time.</p>`
+                           : '<p class="hint">Paid plans are not available yet.</p>';
+  }
+  $('#plan').innerHTML = h;
+  $('#sub')?.addEventListener('click', () => subscribe(me));
+  $('#cancel')?.addEventListener('click', cancelPlan);
+}
+async function subscribe(me) {
+  const btn = $('#sub'); btn.disabled = true; say($('#pmsg'), '');
+  try {
+    if (typeof Razorpay === 'undefined') throw new Error('The payment window did not load. Check your connection and try again.');
+    const s = await api('/api/billing/subscribe');
+    const rp = new Razorpay({ key: s.key_id, subscription_id: s.subscription_id, name: 'GST Invoice Reader',
+      description: 'Monthly plan: ' + me.price_label, prefill: { name: s.name, email: s.email }, theme: { color: '#174a5e' },
+      handler: async r => {
+        try { await api('/api/billing/verify', r); say($('#pmsg'), 'Payment received. Your paid plan is active.', 'ok'); load(); }
+        catch (e) { say($('#pmsg'), e.message + '. If money was taken, it will be confirmed within a few minutes.', 'err'); }
+      },
+      modal: { ondismiss: () => { btn.disabled = false; } } });
+    rp.on('payment.failed', r => say($('#pmsg'), 'Payment failed: ' + (r.error && r.error.description || 'please try again'), 'err'));
+    rp.open();
+  } catch (e) { say($('#pmsg'), e.message, 'err'); btn.disabled = false; }
+}
+async function cancelPlan() {
+  if (!confirm('Cancel your subscription? You keep the paid plan until the end of the month you have paid for.')) return;
+  try { const d = await api('/api/billing/cancel'); say($('#pmsg'), 'Cancelled. No more payments will be taken.', 'ok'); load(); }
+  catch (e) { say($('#pmsg'), e.message, 'err'); }
+}
+$('#logout').addEventListener('click', async () => { await api('/api/logout'); location.href = '/'; });
+load();
+}
+</script>
+</body>
+</html>

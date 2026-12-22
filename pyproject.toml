@@ -11,7 +11,7 @@ license = {text = "MIT"}
 authors = [{name = "Kuladeep Adthale"}]
 requires-python = ">=3.10"
 dependencies = ["fastapi", "uvicorn", "python-multipart", "pypdf", "numpy", "pandas", "openpyxl",
-                "scikit-learn", "openai", "python-dotenv"]
+                "scikit-learn", "openai", "python-dotenv", "sqlalchemy", "argon2-cffi", "httpx"]
 
 [project.urls]
 Repository = "https://github.com/Kuladeepadthale/gst-invoice-reader"

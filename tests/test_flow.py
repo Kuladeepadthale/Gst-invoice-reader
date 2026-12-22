@@ -94,6 +94,9 @@ def client(monkeypatch):
 
 def test_api(client):
     files = [("invoices", (n, d, "application/pdf")) for n, d in FILES[:4]]
+    assert client.post("/analyze", files=files).status_code == 401              # must log in
+    assert client.post("/analyze/sample").json()["summary"]["invoices"] == 32    # the demo stays open
+    client.post("/api/signup", json={"name": "Asha", "email": "asha@example.com", "password": "correct-horse-1"})
     r = client.post("/analyze", files=files + [("gstr2b", ("2b.json", GSTR2B, "application/json"))],
                     data={"company_gstin": TRUTH["company_gstin"]}).json()
     assert r["summary"]["invoices"] == 4 and r["reconciliation"] and base64.b64decode(r["excel_base64"])[:2] == b"PK"
@@ -101,7 +104,7 @@ def test_api(client):
     assert client.post("/analyze", files=files, data={"company_gstin": "29ABC"}).status_code == 400
     bad = client.post("/analyze", files=files + [("gstr2b", ("2b.json", b"[1]", "application/json"))])
     assert bad.status_code == 400 and "GSTR-2B" in bad.json()["detail"]
-    assert client.post("/analyze/sample").json()["summary"]["invoices"] == 32
     assert client.post("/report.xlsx", files=files).content[:2] == b"PK"
     assert client.get("/check-gstin/27AAPFU0939F1ZV").json()["state"] == "Maharashtra"
-    assert "GST Invoice Reader" in client.get("/").text
+    for page in ("/", "/login", "/signup", "/account", "/pricing", "/terms", "/privacy", "/refund", "/contact"):
+        assert client.get(page).status_code == 200, page
