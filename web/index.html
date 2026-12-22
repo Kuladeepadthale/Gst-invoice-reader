@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GST Invoice Reader</title>
 <meta name="claude:search" content="A browser tool that reads GST purchase invoice PDFs, checks them for mistakes such as wrong GSTINs, wrong tax type and totals that do not add up, and matches them with a GSTR-2B file. A dark teal header holds the upload panel and a large input tax credit at risk figure with a coloured bar; below are problem cards with filters, suppliers ranked by credit at risk, a match table and an Excel download. Similar to GST reconciliation software for accountants.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#174a5e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
 <style>
@@ -36,7 +40,7 @@ button,input,select{font:inherit}:focus-visible{outline:3px solid #7cc0dc;outlin
 </style>
 <header class="hero"><div class="wrap">
   <div class="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="3" width="19" height="25" rx="3" fill="#fff"/><path d="M9 10h11M9 14h11M9 18h7" stroke="#1f6582" stroke-width="2" stroke-linecap="round"/><circle cx="23" cy="23" r="7" fill="#c8102e"/><path d="M20 23l2 2 4-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>GST Invoice Reader</div>
-  <span class="pill"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 00-4 0v2z" fill="currentColor"/></svg>Runs in your browser. Invoices never leave this device.</span></div>
+  <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pill" id="install" hidden style="border:0;color:#fff;cursor:pointer;background:#c8102e;font-weight:600">Install app</button><span class="pill"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 00-4 0v2z" fill="currentColor"/></svg>Runs in your browser. Invoices never leave this device.</span></span></div>
   <h1>Catch GST mistakes before they cost you ITC</h1>
   <p class="sub">Drop in this month's purchase bills and GSTR-2B. See which bills are wrong, which suppliers have not reported them, and how much input tax credit is at risk.</p>
   <div class="grid">
@@ -572,6 +576,15 @@ addEventListener('claude:export', e => e.detail.setRows('#recon', (report?.recon
   'Supplier GSTIN': x.supplier_gstin, 'Invoice no': x.invoice_no, 'Your tax': x.books_tax ?? '', 'GSTR-2B tax': x.portal_tax ?? '', 'ITC at risk': x.itc_at_risk, Note: x.note }))));
 try { if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) {}
 showSample();
+}
+</script>
+<script>
+{
+  const btn = document.getElementById('install'); let ask = null;
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; btn.hidden = false; });
+  btn.addEventListener('click', async () => { if (!ask) return; ask.prompt(); await ask.userChoice.catch(() => {}); ask = null; btn.hidden = true; });
+  addEventListener('appinstalled', () => { btn.hidden = true; });
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
