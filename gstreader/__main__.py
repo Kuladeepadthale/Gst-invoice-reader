@@ -19,10 +19,18 @@ def main(argv=None):
     a.add_argument("--json", action="store_true", help="print the full report as JSON")
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--no-browser", action="store_true", help="do not open the browser")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
+        import threading
+        import webbrowser
+
         import uvicorn
+        url = f"http://localhost:{args.port}"
+        print(f"GST Invoice Reader is running at {url}  (press Ctrl+C to stop)")
+        if not args.no_browser:
+            threading.Timer(2.0, webbrowser.open, [url]).start()
         uvicorn.run("gstreader.api:app", port=args.port)
         return 0
 

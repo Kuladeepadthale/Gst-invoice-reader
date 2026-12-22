@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoice Reader</title>
+<meta name="claude:search" content="A browser tool that reads GST purchase invoice PDFs, checks them for mistakes such as wrong GSTINs, wrong tax type and totals that do not add up, and matches them with a GSTR-2B file. You upload bills and see input tax credit at risk, problems to fix and a match table, with an Excel download. Similar to GST reconciliation software for accountants.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef1f3);--muted:light-dark(#5b6670,#a5b1ba);--red:light-dark(#c40f09,#ff6b5e);--slate:light-dark(#2e6f8e,#7fb6d1);--pale:light-dark(#e3ecf0,#18262e);--line:light-dark(#d5dde2,#2b3b45);--ok:light-dark(#0a7d24,#4fd06b);--warn:#e8a20c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+.scroll{overflow-x:auto}
+button,input,select{font:inherit}button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-within{outline:3px solid var(--slate);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{border-top:6px solid var(--red);padding:28px 0 18px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}header p{margin:8px 0 0;max-width:62ch;color:var(--muted)}
+.privacy{font-size:14px;color:var(--slate);font-weight:600;max-width:34ch}
+</style>
+<header><div class="wrap"><div><h1>GST Invoice Reader</h1>
+<p>Check purchase bills for GST mistakes and match them with GSTR-2B before you claim input tax credit.</p></div>
+<p class="privacy">Runs in your browser. Your invoices never leave this device.</p></div></header>
+
+<style>
+.tool{background:var(--pale);padding:24px 0}
+.tool .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px}
+@media(max-width:820px){.tool .wrap{grid-template-columns:minmax(0,1fr)}}
+form{display:grid;gap:14px;align-content:start}
+label{font-weight:600;display:block}.hint{font-weight:400;color:var(--muted);font-size:14px}
+label.drop{display:grid;place-items:center;text-align:center;gap:4px;min-height:132px;padding:16px;border:2px dashed var(--slate);border-radius:10px;background:var(--bg);cursor:pointer}
+label.drop.over{background:var(--pale)}
+.drop strong{font-size:18px}.files{font-size:14px;color:var(--muted)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr)}}
+.pick{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:400;cursor:pointer}
+input[type=text]{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px;text-transform:uppercase}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btns button{min-height:44px;padding:0 18px;border-radius:8px;border:2px solid var(--slate);cursor:pointer;font-weight:600}
+.go{background:var(--slate);color:var(--bg)}.alt{background:transparent;color:var(--slate)}
+#msg{min-height:1.5em;font-size:15px}#msg.err{color:var(--red);font-weight:600}
+.figs{display:grid;gap:16px;align-content:start}
+.risk{background:var(--bg);border-left:6px solid var(--red);border-radius:10px;padding:18px 20px}
+.risk .k{color:var(--muted);font-size:14px}.risk .v{font:600 clamp(40px,7vw,64px)/1 "Source Serif 4",Georgia,serif;color:var(--red);margin:6px 0}
+.risk p{margin:0;font-size:15px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.nums div{background:var(--bg);border-radius:10px;padding:10px 14px}.nums b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:var(--muted)}
+.label{font-size:13px;color:var(--muted)}
+</style>
+<section class="tool" aria-label="Check invoices"><div class="wrap">
+<form id="f">
+  <label class="drop" id="drop" for="inv"><strong>Drop purchase invoice PDFs here</strong>
+    <span class="hint">or tap to choose. Many at once. Text PDFs only; scans need the full version.</span>
+    <span class="files" id="invnames">No files chosen</span></label>
+  <input id="inv" type="file" multiple accept=".pdf,application/pdf">
+  <div class="row">
+    <div><label for="g2b">GSTR-2B file <span class="hint">optional, JSON</span></label>
+      <label class="pick" for="g2b"><span id="g2bname">Choose file</span></label>
+      <input id="g2b" type="file" accept=".json,application/json"></div>
+    <div><label for="gstin">Your GSTIN <span class="hint">optional</span></label>
+      <input id="gstin" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="29ABCDE1234F1Z5"></div>
+  </div>
+  <div class="btns"><button class="go" type="submit">Check invoices</button><button class="alt" type="button" id="sample">Show sample data</button></div>
+  <p id="msg" role="status" aria-live="polite"></p>
+</form>
+<div class="figs" id="figs"></div>
+</div></section>
+
+<style>
+main section{padding:28px 0 8px}main h2{font-size:clamp(24px,3.5vw,32px);margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+ul.issues{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:0 24px}
+ul.issues li{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.issues .badge{min-width:64px;margin-top:2px}
+ul.issues b{display:block}
+.badge{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;white-space:nowrap}
+.ic{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;color:#fff;flex:none}
+.i-ok{background:var(--ok)}.i-warn{background:var(--warn);color:#111}.i-crit{background:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--pale);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mono{font-family:ui-monospace,monospace;font-size:13px;white-space:nowrap}
+select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#xl{min-height:44px;padding:0 18px;border-radius:8px;border:2px solid var(--slate);background:transparent;color:var(--slate);font-weight:600;cursor:pointer}
+footer{margin-top:40px;padding:24px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+footer a{color:var(--slate)}
+</style>
+<main class="wrap">
+<section><div class="bar"><h2 id="ph">Problems to fix</h2><button id="xl" type="button" hidden>Download Excel report</button></div><ul class="issues" id="issues"></ul></section>
+<section id="rsec"><div class="bar"><h2>GSTR-2B match</h2><label class="hint" for="rf">Show <select id="rf"><option value="">all rows</option><option value="!">everything except matched</option></select></label></div>
+<div class="scroll"><table id="recon"><thead><tr><th>Status</th><th>File</th><th>Supplier GSTIN</th><th>Invoice no</th><th class="n">Your tax</th><th class="n">GSTR-2B tax</th><th class="n">ITC at risk</th><th>Note</th></tr></thead><tbody></tbody></table></div></section>
+<section><h2>Invoices read</h2><div class="scroll" style="margin-top:12px"><table id="invs"><thead><tr><th>Status</th><th>File</th><th>Supplier</th><th>Supplier GSTIN</th><th>Invoice no</th><th>Date</th><th class="n">Taxable value</th><th class="n">Tax</th><th class="n">Total</th></tr></thead><tbody></tbody></table></div></section>
+</main>
+<footer><div class="wrap">Checks are an aid, not tax advice: review flagged bills before filing. This web version reads text PDFs and uses simple statistics for unusual bills.
+The full version adds scan reading with Azure Document Intelligence, a machine learning model, an API and an Excel report:
+<a href="https://github.com/Kuladeepadthale/Gst-invoice-reader">source code on GitHub</a>.</div></footer>
+
+<script>window.SAMPLE={"docs":[{"file":"ct_0124.pdf","text":"TAX INVOICE\nSold by: Coromandel Textiles\nGSTIN: 33ZZXPC8853N1ZT\nInvoice # CT/26-27/0124    Date: 19 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 32,705.21\nIGST (12%)    Rs. 3,924.63\nTotal Amount Payable    Rs. 36,629.84\n"},{"file":"ct_0125.pdf","text":"TAX INVOICE\nSold by: Coromandel Textiles\nGSTIN: 33ZZXPC8853N1ZT\nInvoice # CT/26-27/0125    Date: 12 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 23,786.67\nIGST (5%)    Rs. 1,189.33\nTotal Amount Payable    Rs. 24,976.00\n"},{"file":"ct_0126.pdf","text":"TAX INVOICE\nSold by: Coromandel Textiles\nGSTIN: 33ZZXPC8853N1ZT\nInvoice # CT/26-27/0126    Date: 26 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 22,070.66\nIGST (5%)    Rs. 1,103.53\nTotal Amount Payable    Rs. 23,174.19\n"},{"file":"ct_0127.pdf","text":"TAX INVOICE\nSold by: Coromandel Textiles\nGSTIN: 33ZZXPC8853N1ZT\nInvoice # CT/26-27/0127    Date: 25 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 22,990.58\nIGST (5%)    Rs. 1,149.53\nTotal Amount Payable    Rs. 24,140.11\n"},{"file":"ct_0128.pdf","text":"TAX INVOICE\nSold by: Coromandel Textiles\nGSTIN: 33ZZXPC8853N1ZT\nInvoice # CT/26-27/0128    Date: 19 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 23,793.56\nIGST (5%)    Rs. 1,189.68\nTotal Amount Payable    Rs. 24,983.24\n"},{"file":"dc_0114.pdf","text":"TAX INVOICE\nSold by: Deccan Chemicals\nGSTIN: 36ZZXPD6614J1Z7\nInvoice # DC/26-27/0114    Date: 10 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 598,121.10\nIGST (18%)    Rs. 107,661.80\nTotal Amount Payable    Rs. 705,782.90\n"},{"file":"dc_0115.pdf","text":"TAX INVOICE\nSold by: Deccan Chemicals\nGSTIN: 36ZZXPD6614J1Z7\nInvoice # DC/26-27/0115    Date: 18 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 49,701.93\nIGST (18%)    Rs. 8,946.35\nTotal Amount Payable    Rs. 58,648.28\n"},{"file":"dc_0116.pdf","text":"TAX INVOICE\nSold by: Deccan Chemicals\nGSTIN: 36ZZXPD6614J1Z7\nInvoice # DC/26-27/0116    Date: 10 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 64,546.63\nIGST (18%)    Rs. 11,618.39\nTotal Amount Payable    Rs. 76,165.02\n"},{"file":"dc_0117.pdf","text":"TAX INVOICE\nSold by: Deccan Chemicals\nGSTIN: 36ZZXPD6614J1Z7\nInvoice # DC/26-27/0117    Date: 22 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 51,813.37\nIGST (18%)    Rs. 9,326.41\nTotal Amount Payable    Rs. 61,139.78\n"},{"file":"kl_0118.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0118\nInvoice Date: 19-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPO9876L1Z1\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    17,071.74\nTaxable Value: 17,071.74\nIGST @ 18%: 3,072.91\nGrand Total: 20,144.65\n"},{"file":"kl_0119.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0119\nInvoice Date: 12-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    12,455.60\nTaxable Value: 12,455.60\nIGST @ 18%: 2,242.01\nGrand Total: 14,697.61\n"},{"file":"kl_0120.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0120\nInvoice Date: 23-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    12,160.28\nTaxable Value: 12,160.28\nIGST @ 18%: 2,188.85\nGrand Total: 14,349.13\n"},{"file":"kl_0121.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0121\nInvoice Date: 02-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    16,902.06\nTaxable Value: 16,902.06\nIGST @ 18%: 3,042.37\nGrand Total: 19,944.43\n"},{"file":"kl_0122.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0122\nInvoice Date: 16-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    17,425.41\nTaxable Value: 17,425.41\nIGST @ 18%: 3,136.57\nGrand Total: 20,561.98\n"},{"file":"kl_0123.pdf","text":"Konkan Logistics\nTAX INVOICE\nSupplier GSTIN: 27ZZXPL3390M1ZP\nInvoice No: KL/26-27/0123\nInvoice Date: 14-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    18,250.88\nTaxable Value: 18,250.88\nIGST @ 18%: 3,285.16\nGrand Total: 21,536.04\n"},{"file":"ksw_0101.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZX\nInvoice No: KSW/26-27/0101\nInvoice Date: 05-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    40,620.42\nTaxable Value: 40,620.42\nCGST @ 9%: 3,655.84\nSGST @ 9%: 3,655.84\nGrand Total: 47,932.10\n"},{"file":"ksw_0102.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZG\nInvoice No: KSW/26-27/0102\nInvoice Date: 02-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    33,173.28\nTaxable Value: 33,173.28\nCGST @ 9%: 2,985.59\nSGST @ 9%: 2,985.59\nGrand Total: 39,144.47\n"},{"file":"ksw_0103.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZG\nInvoice No: KSW/26-27/0103\nInvoice Date: 18-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    33,674.40\nTaxable Value: 33,674.40\nCGST @ 9%: 3,030.70\nSGST @ 9%: 3,030.70\nGrand Total: 39,735.79\n"},{"file":"ksw_0104.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZG\nInvoice No: KSW/26-27/0104\nInvoice Date: 19-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    32,839.78\nTaxable Value: 32,839.78\nCGST @ 9%: 2,955.58\nSGST @ 9%: 2,955.58\nGrand Total: 38,750.94\n"},{"file":"ksw_0105.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZG\nInvoice No: KSW/26-27/0105\nInvoice Date: 17-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    36,459.53\nTaxable Value: 36,459.53\nCGST @ 9%: 3,281.36\nSGST @ 9%: 3,281.36\nGrand Total: 43,022.25\n"},{"file":"mp_0106.pdf","text":"TAX INVOICE\nSold by: Malnad Packaging\nGSTIN: 29ZZXPM7310F1Z7\nInvoice # MP/26-27/0106    Date: 14 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 9,309.95\nCGST (9%)    Rs. 837.89\nSGST (9%)    Rs. 837.89\nTotal Amount Payable    Rs. 10,985.74\n"},{"file":"mp_0107.pdf","text":"TAX INVOICE\nSold by: Malnad Packaging\nGSTIN: 29ZZXPM7310F1Z7\nInvoice # MP/26-27/0107    Date: 08 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 7,598.98\nCGST (9%)    Rs. 683.91\nSGST (9%)    Rs. 683.91\nTotal Amount Payable    Rs. 9,966.80\n"},{"file":"mp_0108.pdf","text":"TAX INVOICE\nSold by: Malnad Packaging\nGSTIN: 29ZZXPM7310F1Z7\nInvoice # MP/26-27/0108    Date: 14 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 7,433.85\nCGST (9%)    Rs. 669.04\nSGST (9%)    Rs. 669.04\nTotal Amount Payable    Rs. 8,771.94\n"},{"file":"mp_0109.pdf","text":"TAX INVOICE\nSold by: Malnad Packaging\nGSTIN: 29ZZXPM7310F1Z7\nInvoice # MP/26-27/0109    Date: 19 Nov 2026\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 7,771.87\nCGST (9%)    Rs. 699.47\nSGST (9%)    Rs. 699.47\nTotal Amount Payable    Rs. 9,170.81\n"},{"file":"mp_old_0731.pdf","text":"TAX INVOICE\nSold by: Malnad Packaging\nGSTIN: 29ZZXPM7310F1Z7\nInvoice # MP/24-25/0731    Date: 15 Mar 2025\nBilled to: Sahyadri Traders (sample), GSTIN 29ZZXPS1234K1ZV\nPlace of supply: Karnataka\nSub Total    Rs. 9,309.95\nCGST (9%)    Rs. 837.89\nSGST (9%)    Rs. 837.89\nTotal Amount Payable    Rs. 10,985.74\n"},{"file":"photo_scan_konkan.pdf","text":""},{"file":"scan_copy_kaveri.pdf","text":"Kaveri Steel Works\nTAX INVOICE\nSupplier GSTIN: 29ZZXPK4521C1ZG\nInvoice No: KSW/26-27/0103\nInvoice Date: 18-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    33,674.40\nTaxable Value: 33,674.40\nCGST @ 9%: 3,030.70\nSGST @ 9%: 3,030.70\nGrand Total: 39,735.79\n"},{"file":"uos_0110.pdf","text":"Udupi Office Supplies\nTAX INVOICE\nSupplier GSTIN: 29ZZXPU2207H1Z1\nInvoice No: UOS/26-27/0110\nInvoice Date: 21-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    3,504.28\nTaxable Value: 3,504.28\nIGST @ 5%: 175.21\nGrand Total: 3,679.49\n"},{"file":"uos_0111.pdf","text":"Udupi Office Supplies\nTAX INVOICE\nSupplier GSTIN: 29ZZXPU2207H1Z1\nInvoice No: UOS/26-27/0111\nInvoice Date: 02-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    3,415.70\nTaxable Value: 3,415.70\nCGST @ 2.5%: 85.39\nSGST @ 2.5%: 85.39\nGrand Total: 3,586.48\n"},{"file":"uos_0112.pdf","text":"Udupi Office Supplies\nTAX INVOICE\nSupplier GSTIN: 29ZZXPU2207H1Z1\nInvoice No: UOS/26-27/0112\nInvoice Date: 13-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    2,487.28\nTaxable Value: 2,487.28\nCGST @ 2.5%: 62.18\nSGST @ 2.5%: 62.18\nGrand Total: 2,611.64\n"},{"file":"uos_0113.pdf","text":"Udupi Office Supplies\nTAX INVOICE\nSupplier GSTIN: 29ZZXPU2207H1Z1\nInvoice No: UOS/26-27/0113\nInvoice Date: 08-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    2,481.99\nTaxable Value: 2,481.99\nCGST @ 2.5%: 62.05\nSGST @ 2.5%: 62.05\nGrand Total: 2,606.09\n"},{"file":"uos_0999.pdf","text":"Udupi Office Supplies\nTAX INVOICE\nSupplier GSTIN: 29ZZXPU2207H1Z1\nInvoice No: UOS/26-27/0999\nInvoice Date: 15-11-2026\nBill To: Sahyadri Traders (sample)\nBuyer GSTIN: 29ZZXPS1234K1ZV\nPlace of Supply: 29-Karnataka\nDescription    HSN    Qty    Rate\nGoods as per order    7214    1    2,487.28\nTaxable Value: 2,487.28\nCGST @ 2.5%: 62.18\nSGST @ 2.5%: 62.18\nGrand Total: 2,611.64\n"}],"gstr2b":{"chksum":"sample","data":{"gstin":"29ZZXPS1234K1ZV","rtnprd":"112026","version":"sample","docdata":{"b2b":[{"ctin":"29ZZXPK4521C1ZG","trdnm":"KAVERI STEEL WORKS","supprd":"112026","inv":[{"inum":"KSW/26-27/0101","typ":"R","dt":"05-11-2026","val":47932.1,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":40620.42,"igst":0.0,"cgst":3655.84,"sgst":3655.84,"cess":0}]},{"inum":"KSW-26-27-102","typ":"R","dt":"02-11-2026","val":39144.46,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":33173.28,"igst":0.0,"cgst":2985.59,"sgst":2985.59,"cess":0}]},{"inum":"KSW/26-27/0103","typ":"R","dt":"18-11-2026","val":39735.8,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":33674.4,"igst":0.0,"cgst":3030.7,"sgst":3030.7,"cess":0}]},{"inum":"KSW/26-27/0104","typ":"R","dt":"19-11-2026","val":38750.94,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":32839.78,"igst":0.0,"cgst":2955.58,"sgst":2955.58,"cess":0}]},{"inum":"KSW/26-27/0105","typ":"R","dt":"17-11-2026","val":43022.25,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":36459.53,"igst":0.0,"cgst":3281.36,"sgst":3281.36,"cess":0}]}]},{"ctin":"29ZZXPM7310F1Z7","trdnm":"MALNAD PACKAGING","supprd":"112026","inv":[{"inum":"MP/26-27/0106","typ":"R","dt":"14-11-2026","val":10985.73,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":9309.95,"igst":0.0,"cgst":837.89,"sgst":837.89,"cess":0}]},{"inum":"MP/26-27/0107","typ":"R","dt":"08-11-2026","val":8966.8,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":7598.98,"igst":0.0,"cgst":683.91,"sgst":683.91,"cess":0}]},{"inum":"MP/26-27/0108","typ":"R","dt":"14-11-2026","val":9440.97,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":7433.85,"igst":0.0,"cgst":1003.56,"sgst":1003.56,"cess":0}]},{"inum":"MP/26-27/0109","typ":"R","dt":"19-11-2026","val":9170.81,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":7771.87,"igst":0.0,"cgst":699.47,"sgst":699.47,"cess":0}]}]},{"ctin":"29ZZXPU2207H1Z1","trdnm":"UDUPI OFFICE SUPPLIES","supprd":"112026","inv":[{"inum":"UOS/26-27/0110","typ":"R","dt":"21-11-2026","val":3679.49,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":3504.28,"igst":175.21,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"UOS/26-27/0111","typ":"R","dt":"02-11-2026","val":3586.48,"pos":"29","rev":"N","itcavl":"N","rsn":"Supplier cancelled registration (sample)","items":[{"num":1,"rt":5,"txval":3415.7,"igst":0.0,"cgst":85.39,"sgst":85.39,"cess":0}]},{"inum":"UOS/26-27/0112","typ":"R","dt":"13-11-2026","val":2611.64,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":2487.28,"igst":0.0,"cgst":62.18,"sgst":62.18,"cess":0}]},{"inum":"UOS/26-27/0113","typ":"R","dt":"08-11-2026","val":2606.09,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":2481.99,"igst":0.0,"cgst":62.05,"sgst":62.05,"cess":0}]},{"inum":"UOS/26-27/0999","typ":"R","dt":"15-11-2026","val":2611.64,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":2487.28,"igst":0.0,"cgst":62.18,"sgst":62.18,"cess":0}]}]},{"ctin":"36ZZXPD6614J1Z7","trdnm":"DECCAN CHEMICALS","supprd":"112026","inv":[{"inum":"DC/26-27/0114","typ":"R","dt":"10-11-2026","val":705782.9,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":598121.1,"igst":107661.8,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"DC/26-27/0116","typ":"R","dt":"10-11-2026","val":76165.02,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":64546.63,"igst":11618.39,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"DC/26-27/0117","typ":"R","dt":"22-11-2026","val":61139.78,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":51813.37,"igst":9326.41,"cgst":0.0,"sgst":0.0,"cess":0}]}]},{"ctin":"27ZZXPL3390M1ZP","trdnm":"KONKAN LOGISTICS","supprd":"112026","inv":[{"inum":"KL/26-27/0120","typ":"R","dt":"23-11-2026","val":14349.13,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":12160.28,"igst":2188.85,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"KL/26-27/0121","typ":"R","dt":"02-11-2026","val":19944.43,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":16902.06,"igst":3042.37,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"KL/26-27/0122","typ":"R","dt":"16-11-2026","val":20561.98,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":17425.41,"igst":3136.57,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"KL/26-27/0123","typ":"R","dt":"14-11-2026","val":21536.04,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":18,"txval":18250.88,"igst":3285.16,"cgst":0.0,"sgst":0.0,"cess":0}]}]},{"ctin":"33ZZXPC8853N1ZT","trdnm":"COROMANDEL TEXTILES","supprd":"112026","inv":[{"inum":"CT/26-27/0124","typ":"R","dt":"19-11-2026","val":36629.84,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":12,"txval":32705.21,"igst":3924.63,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"CT/26-27/0125","typ":"R","dt":"12-11-2026","val":24976.0,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":23786.67,"igst":1189.33,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"CT/26-27/0126","typ":"R","dt":"26-11-2026","val":23174.19,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":22070.66,"igst":1103.53,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"CT/26-27/0127","typ":"R","dt":"25-11-2026","val":24140.11,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":22990.58,"igst":1149.53,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"CT/26-27/0128","typ":"R","dt":"19-11-2026","val":24983.24,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":23793.56,"igst":1189.68,"cgst":0.0,"sgst":0.0,"cess":0}]},{"inum":"CT/26-27/0888","typ":"R","dt":"12-11-2026","val":24976.0,"pos":"29","rev":"N","itcavl":"Y","rsn":"","items":[{"num":1,"rt":5,"txval":23786.67,"igst":1189.33,"cgst":0.0,"sgst":0.0,"cess":0}]}]}]}}},"company":"29ZZXPS1234K1ZV","today":"2026-12-21"};</script>
+<script>/* GST Invoice Reader, browser engine: a port of the Python rules (gstreader/). Pure functions, no DOM. */
+const GST = (() => {
+  const CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][A-Z][0-9A-Z]$/;
+  const FIND = /\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][A-Z][0-9A-Z]\b/g;
+  const STATES = {'01':'Jammu and Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana',
+    '07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','11':'Sikkim','12':'Arunachal Pradesh','13':'Nagaland','14':'Manipur',
+    '15':'Mizoram','16':'Tripura','17':'Meghalaya','18':'Assam','19':'West Bengal','20':'Jharkhand','21':'Odisha','22':'Chhattisgarh',
+    '23':'Madhya Pradesh','24':'Gujarat','26':'Dadra and Nagar Haveli and Daman and Diu','27':'Maharashtra','29':'Karnataka','30':'Goa',
+    '31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman and Nicobar Islands','36':'Telangana',
+    '37':'Andhra Pradesh','38':'Ladakh','97':'Other Territory','99':'Centre Jurisdiction'};
+  const NAME_TO_CODE = Object.fromEntries(Object.entries(STATES).map(([c, n]) => [n.toLowerCase(), c]));
+  const REQUIRED = ['supplier_gstin', 'invoice_no', 'invoice_date', 'taxable_value', 'total'];
+  const KNOWN_RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40];
+  const GST_2_START = '2025-09-22', TOL = 1.0;
+  const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+
+  const checkChar = s => { let t = 0; for (let i = 0; i < 14; i++) { const p = CHARS.indexOf(s[i]) * (i % 2 ? 2 : 1); t += Math.floor(p / 36) + p % 36; } return CHARS[(36 - t % 36) % 36]; };
+  function validateGstin(g) {
+    if (!g) return 'missing';
+    g = g.trim().toUpperCase();
+    if (!PATTERN.test(g)) return 'wrong format (must be 15 characters: state code, PAN, entity number, Z, check digit)';
+    if (!STATES[g.slice(0, 2)]) return `unknown state code ${g.slice(0, 2)}`;
+    if (checkChar(g) !== g[14]) return 'check digit does not match: likely a typing or reading error';
+    return null;
+  }
+  function stateCode(v) {
+    if (!v) return null;
+    v = String(v).trim();
+    const m = v.match(/^(\d{2})\b/);
+    if (m) return m[1];
+    return NAME_TO_CODE[v.toLowerCase().replace(/[^a-z ]/g, '').trim()] || null;
+  }
+  const amount = t => { if (t == null) return null; const n = parseFloat(String(t).replace(/[,\u20b9\s]/g, '')); return Number.isFinite(n) ? n : null; };
+  const iso = (y, m, d) => { const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null; };
+  const yr = y => (String(y).length === 2 ? 2000 + +y : +y);
+  function toDate(t) {
+    if (!t) return null;
+    t = String(t).trim().replace(/\.$/, '').replace(/\s+/g, ' ');
+    let m;
+    if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/))) return iso(yr(m[3]), +m[2], +m[1]);
+    if ((m = t.match(/^(\d{1,2})[ -]([A-Za-z]{3,9})[ -](\d{2}|\d{4})$/))) {
+      const mi = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase());
+      return mi < 0 ? null : iso(yr(m[3]), mi + 1, +m[1]);
+    }
+    return null;
+  }
+  const days = (a, b) => (Date.parse(a) - Date.parse(b)) / 864e5;
+  const fy = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7), s = m >= 4 ? y : y - 1; return `${s}-${String(s + 1).slice(2)}`; };
+  const itcDeadline = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return `${m >= 4 ? y + 1 : y}-11-30`; };
+  const fmtDate = d => { const [y, m, dd] = d.split('-'); return `${+dd} ${MONTHS[+m - 1][0].toUpperCase() + MONTHS[+m - 1].slice(1)} ${y}`; };
+  const money = v => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /* ---------- reading text ---------- */
+  const NUM = String.raw`(?:Rs\.?|INR|\u20b9)?\s*(-?[\d,]+(?:\.\d{1,2})?)`;
+  const LABELS = { taxable_value: String.raw`(?:taxable\s+(?:value|amount)|sub\s*-?total|assessable\s+value)`, cgst: 'cgst',
+    sgst: '(?:sgst|utgst)', igst: 'igst', cess: 'cess',
+    total: String.raw`(?:grand\s+total|invoice\s+total|total\s+invoice\s+value|total\s+amount|amount\s+payable|total)` };
+  function amountAfter(label, text, last, skip) {
+    const rx = new RegExp(String.raw`^[^\n]*?\b${label}\b(?:\s*\(?\s*@?\s*[\d.]+\s*%\s*\)?)?[^\d\n-]*${NUM}\s*$`, 'gim');
+    const found = [...text.matchAll(rx)].filter(m => !(skip && skip.test(m[0])));
+    return found.length ? amount((last ? found[found.length - 1] : found[0])[1]) : null;
+  }
+  function labelledGstin(text, words) {
+    for (const line of text.split('\n')) if (words.test(line)) { const f = line.toUpperCase().match(new RegExp(FIND.source)); if (f) return f[0]; }
+    return null;
+  }
+  function parseText(text, file) {
+    text = text.replace(/\r\n?/g, '\n');
+    const inv = { file, supplier_name: null, supplier_gstin: null, buyer_gstin: null, invoice_no: null, invoice_date: null, place_of_supply: null,
+      taxable_value: null, cgst: null, sgst: null, igst: null, cess: null, total: null, method: 'text in the PDF' };
+    const all = [...new Set(text.toUpperCase().match(FIND) || [])];
+    inv.supplier_gstin = labelledGstin(text, /supplier|seller|sold\s+by|from|vendor/i);
+    inv.buyer_gstin = labelledGstin(text, /buyer|bill(?:ed)?\s+to|recipient|customer|ship(?:ped)?\s+to/i);
+    const rest = all.filter(g => g !== inv.supplier_gstin && g !== inv.buyer_gstin);
+    inv.supplier_gstin = inv.supplier_gstin || rest.shift() || null;
+    inv.buyer_gstin = inv.buyer_gstin || rest.shift() || null;
+    let m = text.match(/(?:supplier|seller|sold\s+by|vendor)\s*(?:name)?\s*[:\-]\s*(.+)/i);
+    if (m) inv.supplier_name = m[1].trim();
+    else { const first = (text.split('\n').find(l => l.trim()) || '').trim(); inv.supplier_name = first && !/invoice/i.test(first) ? first : null; }
+    m = text.match(/invoice\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9/\-]*)/i); inv.invoice_no = m ? m[1].trim() : null;
+    m = text.match(/(?:invoice\s+)?date\s*[:\-]?\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[ -][A-Za-z]{3,9}[ -]\d{2,4}|\d{4}-\d{2}-\d{2})/i);
+    inv.invoice_date = m ? toDate(m[1]) : null;
+    m = text.match(/place\s+of\s+supply\s*[:\-]?\s*([^\n]+)/i); inv.place_of_supply = m ? stateCode(m[1]) : null;
+    for (const [k, label] of Object.entries(LABELS))
+      inv[k] = k === 'total' ? amountAfter(label, text, true, /sub\s*-?\s*total|taxable|total\s+tax|tax\s+total/i) : amountAfter(label, text);
+    if (inv.total != null && inv.taxable_value != null && inv.total < inv.taxable_value) inv.total = null;
+    return inv;
+  }
+  const tax = i => ['cgst', 'sgst', 'igst', 'cess'].reduce((s, k) => s + (i[k] || 0), 0);
+  const missing = i => REQUIRED.filter(k => i[k] == null || i[k] === '');
+
+  /* ---------- checks ---------- */
+  function checkInvoice(inv, company, today) {
+    const out = [], add = (code, severity, message, field = null) => out.push({ invoice_id: inv.id, code, severity, message, field });
+    if (inv.method.startsWith('no text found')) {
+      add('unreadable', 'error', 'No text found: this looks like a scan or photo. The full version reads it with Azure Document Intelligence; here, enter it by hand');
+      return out;
+    }
+    const miss = missing(inv);
+    if (miss.length) add('missing_field', 'error', 'Could not read: ' + miss.map(f => f.replace(/_/g, ' ').replace('gstin', 'GSTIN')).join(', '), miss[0]);
+    for (const f of ['supplier_gstin', 'buyer_gstin']) if (inv[f]) {
+      const r = validateGstin(inv[f]);
+      if (r) add('bad_gstin', 'error', `${f === 'supplier_gstin' ? 'Supplier' : 'Buyer'} GSTIN ${inv[f]}: ${r}`, f);
+    }
+    if (inv.supplier_gstin && inv.supplier_gstin === inv.buyer_gstin) add('same_gstin', 'error', 'Supplier and buyer GSTIN are the same', 'buyer_gstin');
+    if (company && inv.buyer_gstin && inv.buyer_gstin !== company.toUpperCase())
+      add('not_your_gstin', 'error', `Invoice is addressed to ${inv.buyer_gstin}, not your GSTIN ${company.toUpperCase()}`, 'buyer_gstin');
+    if (company && !inv.buyer_gstin) add('no_buyer_gstin', 'warning', 'Your GSTIN is not on the invoice; ITC needs it', 'buyer_gstin');
+    const c = inv.cgst || 0, s = inv.sgst || 0, ig = inv.igst || 0;
+    const pos = inv.place_of_supply || (inv.buyer_gstin || company || '').slice(0, 2) || null;
+    if (inv.supplier_gstin && pos && (c || s || ig)) {
+      const intra = inv.supplier_gstin.slice(0, 2) === pos;
+      if (intra && ig) add('wrong_tax_type', 'error', `Supply within ${STATES[pos] || pos} should charge CGST + SGST, not IGST`, 'igst');
+      if (!intra && (c || s)) add('wrong_tax_type', 'error', 'Inter-state supply should charge IGST, not CGST + SGST', 'cgst');
+    }
+    if (Math.abs(c - s) > TOL) add('cgst_sgst_differ', 'error', `CGST ${money(c)} and SGST ${money(s)} should be equal`, 'sgst');
+    if (inv.taxable_value && inv.total != null) {
+      const exp = inv.taxable_value + tax(inv);
+      if (Math.abs(exp - inv.total) > TOL) add('total_mismatch', 'error', `Taxable value + tax = ${money(exp)}, but invoice total is ${money(inv.total)}`, 'total');
+    }
+    if (inv.taxable_value) {
+      const rate = (c + s + ig) / inv.taxable_value * 100;
+      const near = KNOWN_RATES.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a));
+      if (Math.abs(near - rate) > 0.2) add('odd_rate', 'warning', `Tax works out to ${rate.toFixed(2)}%, which is not a standard GST rate (may be fine if items have different rates)`);
+      else if ((near === 12 || near === 28) && inv.invoice_date && inv.invoice_date >= GST_2_START)
+        add('old_slab', 'warning', `${near}% rate on an invoice after 22 Sep 2025, when most 12% and 28% items moved to 5%, 18% or 40%: check the rate`);
+    }
+    if (inv.invoice_date) {
+      if (inv.invoice_date > today) add('future_date', 'error', 'Invoice date is in the future', 'invoice_date');
+      else { const dl = itcDeadline(inv.invoice_date); if (today > dl) add('itc_time_limit', 'warning', `ITC for FY ${fy(inv.invoice_date)} could be claimed only up to ${fmtDate(dl)} (section 16(4))`, 'invoice_date'); }
+    }
+    if (inv.invoice_no && (inv.invoice_no.length > 16 || /[^A-Za-z0-9\/-]/.test(inv.invoice_no)))
+      add('invoice_no_format', 'warning', 'Invoice number should be at most 16 characters: letters, digits, - and / only', 'invoice_no');
+    return out;
+  }
+
+  const normNo = n => (n ? String(n).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(?<![0-9])0+(?=[0-9])/g, '') : '');
+  function findDuplicates(invs) {
+    const out = [], seen = new Map();
+    for (const i of invs) {
+      if (!(i.supplier_gstin && i.invoice_no)) continue;
+      const key = [i.supplier_gstin, normNo(i.invoice_no), i.invoice_date ? fy(i.invoice_date) : ''].join('|');
+      if (seen.has(key)) out.push({ invoice_id: i.id, code: 'duplicate', severity: 'error', field: 'invoice_no',
+        message: `Same supplier and invoice number as ${seen.get(key).file}: do not claim ITC twice` });
+      else seen.set(key, i);
+    }
+    invs.forEach((a, k) => invs.slice(k + 1).forEach(b => {
+      if (a.supplier_gstin && a.supplier_gstin === b.supplier_gstin && a.total && b.total && Math.abs(a.total - b.total) <= 1 &&
+          normNo(a.invoice_no) !== normNo(b.invoice_no) && a.invoice_date && b.invoice_date && Math.abs(days(a.invoice_date, b.invoice_date)) <= 7)
+        out.push({ invoice_id: b.id, code: 'possible_duplicate', severity: 'warning', field: null,
+          message: `Same supplier, same amount and close date as ${a.file} (invoice ${a.invoice_no}): check it is a separate purchase` });
+    }));
+    return out;
+  }
+
+  /* Unusual bills. The Python version scores bills with an Isolation Forest and shows only flags it can explain;
+     this browser version applies the same explanations directly. */
+  const median = a => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+  const rateOf = i => (i.taxable_value ? tax(i) / i.taxable_value * 100 : 0);
+  function findUnusual(invs) {
+    const use = invs.filter(i => i.total && i.taxable_value && i.supplier_gstin);
+    if (use.length < 15) return [];
+    const out = [];
+    for (const i of use) {
+      const peers = use.filter(p => p !== i && p.supplier_gstin === i.supplier_gstin);
+      if (peers.length < 2) continue;
+      const usual = median(peers.map(p => p.total)), ratio = i.total / usual, usualRate = median(peers.map(rateOf));
+      let why = null;
+      if (ratio >= 3 || ratio <= 1 / 3) why = `amount is ${ratio.toFixed(1)}x this supplier's usual bill of ${Math.round(usual).toLocaleString('en-IN')}`;
+      else if (Math.abs(rateOf(i) - usualRate) >= 1) why = `tax rate ${rateOf(i).toFixed(1)}% differs from this supplier's usual ${usualRate.toFixed(1)}%`;
+      if (why) out.push({ invoice_id: i.id, code: 'unusual', severity: 'warning', field: null, message: `Unusual bill: ${why}. Please verify.` });
+    }
+    return out;
+  }
+
+  /* ---------- GSTR-2B ---------- */
+  function loadGstr2b(doc) {
+    if (typeof doc === 'string') doc = JSON.parse(doc);
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('expected a JSON object');
+    const data = doc.data && typeof doc.data === 'object' ? doc.data : doc;
+    const b2b = (data.docdata || {}).b2b;
+    if (!b2b || !b2b.length) throw new Error('no B2B invoices found (expected data.docdata.b2b)');
+    const out = [];
+    for (const sup of b2b) for (const inv of sup.inv || []) {
+      const items = inv.items || [];
+      const amt = k => (inv[k] != null ? +inv[k] : Math.round(items.reduce((s, it) => s + (+it[k] || 0), 0) * 100) / 100);
+      out.push({ supplier_gstin: sup.ctin, supplier_name: sup.trdnm, invoice_no: inv.inum, invoice_date: toDate(inv.dt), total: +(inv.val || 0),
+        taxable_value: amt('txval'), igst: amt('igst'), cgst: amt('cgst'), sgst: amt('sgst'), cess: amt('cess'),
+        itc_available: inv.itcavl !== 'N', reason: inv.rsn || '' });
+    }
+    return out;
+  }
+  const r2 = v => Math.round((v || 0) * 100) / 100;
+  function reconcile(invs, portalRows) {
+    const portal = new Map(portalRows.map(r => [r.supplier_gstin + '|' + normNo(r.invoice_no), r]));
+    const used = new Map(), rows = [];
+    for (const i of invs) {
+      const row = { invoice_id: i.id, file: i.file, supplier_gstin: i.supplier_gstin, invoice_no: i.invoice_no, books_tax: r2(tax(i)), portal_tax: null };
+      if (missing(i).length) { rows.push({ ...row, books_tax: null, status: 'Not checked', itc_at_risk: 0, note: 'Invoice could not be read fully; fix the errors and run again' }); continue; }
+      let key = i.supplier_gstin + '|' + normNo(i.invoice_no), match = portal.get(key), how = '';
+      if (!match) for (const [k, r] of portal) if (k.split('|')[0] === i.supplier_gstin && !used.has(k) && Math.abs(r.total - i.total) <= TOL && r.invoice_date === i.invoice_date) { match = r; key = k; how = 'number'; break; }
+      if (!match) for (const [k, r] of portal) if (k.split('|')[1] === normNo(i.invoice_no) && !used.has(k) && Math.abs(r.total - i.total) <= TOL && r.invoice_date === i.invoice_date) { match = r; key = k; how = 'gstin'; break; }
+      if (!match) { rows.push({ ...row, status: 'Missing in GSTR-2B', itc_at_risk: r2(tax(i)), note: 'Supplier has not reported it yet: ITC cannot be claimed until they do' }); continue; }
+      row.portal_tax = r2(tax(match));
+      if (used.has(key)) { rows.push({ ...row, status: 'Duplicate', itc_at_risk: r2(tax(i)), note: `GSTR-2B has this invoice once, already matched to ${used.get(key)}` }); continue; }
+      used.set(key, i.file);
+      const td = tax(i) - tax(match), tot = (i.total || 0) - match.total;
+      if (!match.itc_available) rows.push({ ...row, status: 'ITC not available', itc_at_risk: r2(tax(i)), note: `GSTR-2B marks ITC as not available. ${match.reason}`.trim() });
+      else if (how === 'gstin') rows.push({ ...row, status: 'GSTIN differs', itc_at_risk: 0, note: `GSTR-2B has supplier GSTIN ${match.supplier_gstin}: correct it in your books` });
+      else if (Math.abs(td) > TOL || Math.abs(tot) > TOL) {
+        const parts = [];
+        if (Math.abs(td) > TOL) parts.push(`tax ${money(tax(i))} vs ${money(tax(match))} in GSTR-2B`);
+        if (Math.abs(tot) > TOL) parts.push(`total ${money(i.total)} vs ${money(match.total)} in GSTR-2B`);
+        rows.push({ ...row, status: 'Value mismatch', itc_at_risk: r2(Math.max(td, 0)), note: 'Your ' + parts.join('; ') });
+      } else rows.push({ ...row, status: 'Matched', itc_at_risk: 0, note: how === 'number' ? 'Invoice number is written differently in GSTR-2B' : '' });
+    }
+    for (const [k, r] of portal) if (!used.has(k)) rows.push({ invoice_id: null, file: null, supplier_gstin: r.supplier_gstin, invoice_no: r.invoice_no,
+      books_tax: null, portal_tax: r2(tax(r)), status: 'Only in GSTR-2B', itc_at_risk: 0,
+      note: `${r.supplier_name || 'Supplier'} reported it, but it is not in your invoices: you may be missing a bill` });
+    return rows;
+  }
+
+  /* ---------- whole batch ---------- */
+  function analyze(docs, gstr2b, company, today) {
+    const invoices = docs.map((d, k) => {
+      const inv = d.text && d.text.trim() ? parseText(d.text, d.file) : { file: d.file, method: 'no text found: scanned file', supplier_name: null,
+        supplier_gstin: null, buyer_gstin: null, invoice_no: null, invoice_date: null, place_of_supply: null, taxable_value: null,
+        cgst: null, sgst: null, igst: null, cess: null, total: null };
+      inv.id = k + 1;
+      return inv;
+    });
+    let issues = [];
+    for (const i of invoices) issues = issues.concat(checkInvoice(i, company, today));
+    issues = issues.concat(findDuplicates(invoices), findUnusual(invoices));
+    const recon = gstr2b ? reconcile(invoices, loadGstr2b(gstr2b)) : [];
+    const worst = {};
+    for (const x of issues) if (worst[x.invoice_id] !== 'error') worst[x.invoice_id] = x.severity;
+    const rows = invoices.map(i => ({ ...i, total_tax: r2(tax(i)), status: { error: 'Error', warning: 'Check' }[worst[i.id]] || 'OK' }));
+    const summary = { invoices: rows.length, with_errors: rows.filter(r => r.status === 'Error').length,
+      to_check: rows.filter(r => r.status === 'Check').length, itc_in_books: r2(invoices.reduce((s, i) => s + tax(i), 0)) };
+    if (recon.length) {
+      summary.itc_at_risk = r2(recon.reduce((s, r) => s + r.itc_at_risk, 0));
+      summary.itc_matched = r2(recon.filter(r => r.status === 'Matched').reduce((s, r) => s + (r.books_tax || 0), 0));
+      summary.only_in_gstr2b = recon.filter(r => r.status === 'Only in GSTR-2B').length;
+    }
+    return { summary, invoices: rows, issues, reconciliation: recon };
+  }
+
+  return { analyze, parseText, validateGstin, stateCode, toDate, normNo, loadGstr2b, STATES, money };
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = v => v == null ? '' : '\u20b9' + GST.money(v);
+const r0 = v => '\u20b9' + Math.round(v).toLocaleString('en-IN');
+const KIND = {OK:'ok',Matched:'ok',Check:'warn',warning:'warn','GSTIN differs':'warn','Only in GSTR-2B':'warn','Not checked':'warn'};
+const SYM = {ok:'\u2713',warn:'!',crit:'\u2715'};
+const badge = t => { const k = KIND[t] || 'crit'; return `<span class="badge"><span class="ic i-${k}" aria-hidden="true">${SYM[k]}</span>${esc(t)}</span>`; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+let report = null, isSample = false;
+
+function render(r, sample) {
+  report = r; isSample = sample;
+  const s = r.summary, files = Object.fromEntries(r.invoices.map(i => [i.id, i.file]));
+  const risk = 'itc_at_risk' in s;
+  $('#figs').innerHTML = (sample ? '<p class="label">Sample data: 32 fictional invoices and a GSTR-2B file, with mistakes planted on purpose.</p>' : '') +
+    (risk ? `<div class="risk"><div class="k">ITC at risk</div><div class="v">${r0(s.itc_at_risk)}</div>
+      <p>of ${r0(s.itc_in_books)} in your invoices. ${r0(s.itc_matched)} matched GSTR-2B.</p></div>`
+          : `<div class="risk"><div class="k">ITC in your invoices</div><div class="v" style="color:var(--slate)">${r0(s.itc_in_books)}</div>
+      <p>Add a GSTR-2B file to see how much is at risk.</p></div>`) +
+    `<div class="nums"><div><b>${s.invoices}</b><span>Invoices read</span></div><div><b>${s.with_errors}</b><span>With errors</span></div>
+     <div><b>${s.to_check}</b><span>To check</span></div>${risk ? `<div><b>${s.only_in_gstr2b}</b><span>Only in GSTR-2B</span></div>` : ''}</div>`;
+  const issues = [...r.issues].sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
+  $('#ph').textContent = `Problems to fix (${issues.length})`;
+  $('#issues').innerHTML = issues.length ? issues.map(i => `<li>${badge(i.severity === 'error' ? 'Error' : 'Check')}<div><b>${esc(files[i.invoice_id])}</b>${esc(i.message)}</div></li>`).join('')
+    : '<li>No problems found.</li>';
+  $('#rsec').hidden = !r.reconciliation.length;
+  const sts = [...new Set(r.reconciliation.map(x => x.status))];
+  $('#rf').innerHTML = '<option value="">all rows</option><option value="!">everything except matched</option>' + sts.map(x => `<option>${esc(x)}</option>`).join('');
+  $('#recon tbody').innerHTML = r.reconciliation.map(x => `<tr data-s="${esc(x.status)}"><td>${badge(x.status)}</td><td>${esc(x.file)}</td>
+    <td class="mono">${esc(x.supplier_gstin)}</td><td class="mono">${esc(x.invoice_no)}</td><td class="n">${rs(x.books_tax)}</td>
+    <td class="n">${rs(x.portal_tax)}</td><td class="n">${x.itc_at_risk ? rs(x.itc_at_risk) : ''}</td><td>${esc(x.note)}</td></tr>`).join('');
+  $('#invs tbody').innerHTML = r.invoices.map(i => `<tr><td>${badge(i.status)}</td><td>${esc(i.file)}</td><td>${esc(i.supplier_name)}</td>
+    <td class="mono">${esc(i.supplier_gstin)}</td><td class="mono">${esc(i.invoice_no)}</td><td style="white-space:nowrap">${esc(i.invoice_date)}</td>
+    <td class="n">${rs(i.taxable_value)}</td><td class="n">${rs(i.total_tax)}</td><td class="n">${rs(i.total)}</td></tr>`).join('');
+}
+$('#rf').onchange = () => { const v = $('#rf').value; document.querySelectorAll('#recon tbody tr').forEach(tr => { const st = tr.dataset.s; tr.hidden = !!v && (v === '!' ? st === 'Matched' : st !== v); }); };
+
+function say(text, err) { $('#msg').textContent = text; $('#msg').className = err ? 'err' : ''; }
+async function pdfText(buf) {
+  const pdf = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise, pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const items = (await (await pdf.getPage(p)).getTextContent()).items, lines = [];
+    for (const it of items) {
+      if (!it.str || !it.str.trim()) continue;
+      const y = it.transform[5]; let line = lines.find(l => Math.abs(l.y - y) < 3);
+      if (!line) lines.push(line = { y, parts: [] });
+      line.parts.push({ x: it.transform[4], s: it.str });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    pages.push(lines.map(l => l.parts.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim()).join('\n'));
+  }
+  return pages.join('\n');
+}
+function showSample() { const S = window.SAMPLE; render(GST.analyze(S.docs, S.gstr2b, S.company, S.today), true); say('Showing sample data. Your GSTIN for the sample is ' + S.company + '.'); }
+$('#sample').onclick = showSample;
+
+const inv = $('#inv'), drop = $('#drop');
+const showNames = () => { const n = inv.files.length; $('#invnames').textContent = n ? `${n} file${n > 1 ? 's' : ''} chosen` : 'No files chosen'; };
+inv.onchange = showNames;
+$('#g2b').onchange = () => { $('#g2bname').textContent = $('#g2b').files[0]?.name || 'Choose file'; };
+['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => { inv.files = ev.dataTransfer.files; showNames(); });
+
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const files = [...inv.files].filter(f => /\.pdf$/i.test(f.name));
+  if (!files.length) { say('Choose at least one PDF invoice.', true); inv.focus(); return; }
+  if (files.length > 300) { say('Please check at most 300 invoices at a time.', true); return; }
+  const gstin = $('#gstin').value.trim().toUpperCase();
+  if (gstin && GST.validateGstin(gstin)) { say(`Your GSTIN ${gstin}: ${GST.validateGstin(gstin)}`, true); return; }
+  if (typeof pdfjsLib === 'undefined') { say('The PDF reader did not load. Check your internet connection and reload the page.', true); return; }
+  let g2b = null;
+  if ($('#g2b').files[0]) {
+    try { g2b = JSON.parse(await $('#g2b').files[0].text()); GST.loadGstr2b(g2b); }
+    catch (e) { say('Could not read the GSTR-2B file: ' + e.message, true); return; }
+  }
+  const docs = [];
+  for (const [k, f] of files.entries()) {
+    say(`Reading ${k + 1} of ${files.length}: ${f.name}`);
+    let text = '';
+    try { text = await pdfText(await f.arrayBuffer()); } catch (e) { text = ''; }
+    docs.push({ file: f.name, text });
+  }
+  render(GST.analyze(docs, g2b, gstin || null, today()), false);
+  say(`Checked ${docs.length} invoice${docs.length > 1 ? 's' : ''}.`);
+});
+
+function workbook() {
+  const r = report, wb = XLSX.utils.book_new(), L = { invoices: 'Invoices read', with_errors: 'Invoices with errors', to_check: 'Invoices to check',
+    itc_in_books: 'ITC in your invoices (Rs)', itc_matched: 'ITC matched with GSTR-2B (Rs)', itc_at_risk: 'ITC at risk (Rs)', only_in_gstr2b: 'In GSTR-2B but not in your invoices' };
+  const add = (rows, name) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ note: 'None' }]), name);
+  add(Object.entries(r.summary).map(([k, v]) => ({ Measure: L[k] || k, Value: v })), 'Summary');
+  add(r.invoices.map(({ id, method, ...x }) => x), 'Invoices');
+  add(r.issues.map(i => ({ file: r.invoices.find(x => x.id === i.invoice_id)?.file, severity: i.severity, code: i.code, message: i.message })), 'Issues');
+  if (r.reconciliation.length) add(r.reconciliation.map(({ invoice_id, ...x }) => x), 'GSTR-2B match');
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+}
+const xl = $('#xl');
+xl.onclick = async () => {
+  if (typeof XLSX === 'undefined') { say('The Excel library did not load. Reload the page and try again.', true); return; }
+  const data = workbook(), filename = isSample ? 'gst-invoice-report-sample.xlsx' : 'gst-invoice-report.xlsx';
+  if (window.claude) {
+    const d = await claude.use('downloads');
+    if (!d) { xl.hidden = true; return; }
+    try { await d.save({ filename, data }); } catch (e) { if (e && e.code !== 'declined') say('The file could not be saved here: ' + (e.message || e.code), true); }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+};
+if (window.claude) claude.use('downloads').then(d => { xl.hidden = !d; }); else xl.hidden = false;
+addEventListener('claude:export', e => e.detail.setRows('#recon', (report?.reconciliation || []).map(x => ({ Status: x.status, File: x.file || '',
+  'Supplier GSTIN': x.supplier_gstin, 'Invoice no': x.invoice_no, 'Your tax': x.books_tax ?? '', 'GSTR-2B tax': x.portal_tax ?? '', 'ITC at risk': x.itc_at_risk, Note: x.note }))));
+try { if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) {}
+showSample();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

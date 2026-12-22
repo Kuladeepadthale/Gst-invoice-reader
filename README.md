@@ -25,6 +25,15 @@ mean ITC is lost or claimed wrongly, and the checking takes days.
 | GSTR-2B match | Matched, value mismatch, missing in GSTR-2B (ITC at risk), ITC not available, duplicate, GSTIN differs, or only in GSTR-2B (bill missing from your books) |
 | Report | Summary numbers, problems to fix, and an Excel file with every sheet |
 
+## Easiest way to run it
+
+- **Windows:** download the project (green **Code** button, then **Download ZIP**, and unzip it, or use `git clone`),
+  then double-click **`start.bat`**. The first run installs everything (a few minutes); after that it opens
+  straight in your browser. For a desktop shortcut: right-click `start.bat`, **Send to**, **Desktop (create shortcut)**.
+- **Mac or Linux:** run `./start.sh`.
+- **No install at all:** open [`web/index.html`](web/index.html) in a browser. It is a browser-only version
+  that reads text PDFs, runs the same GST checks and GSTR-2B matching, and never uploads your invoices.
+
 ## Quick start (no Azure account needed)
 
 ```bash
