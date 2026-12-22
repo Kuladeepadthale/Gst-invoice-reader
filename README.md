@@ -31,8 +31,9 @@ mean ITC is lost or claimed wrongly, and the checking takes days.
   then double-click **`start.bat`**. The first run installs everything (a few minutes); after that it opens
   straight in your browser. For a desktop shortcut: right-click `start.bat`, **Send to**, **Desktop (create shortcut)**.
 - **Mac or Linux:** run `./start.sh`.
-- **No install at all:** open [`web/index.html`](web/index.html) in a browser. It is a browser-only version
-  that reads text PDFs, runs the same GST checks and GSTR-2B matching, and never uploads your invoices.
+- **No install at all:** open **https://kuladeepadthale.github.io/Gst-invoice-reader/** and click **Install app**
+  for an icon on your computer or phone. This browser-only version reads text PDFs, runs the same GST checks and
+  GSTR-2B matching, works offline after the first visit, and never uploads your invoices. Its code is in [`docs/`](docs/).
 
 ## Quick start (no Azure account needed)
 
